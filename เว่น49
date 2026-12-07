@@ -1,0 +1,326 @@
+-- สคริป: ตั้งชื่อสคริปตรงนี้ (LocalScript)
+local SCRIPT_NAME = "ตั้งชื่อสคริปตรงนี้" -- สามารถเปลี่ยนชื่อเมนูตรงนี้ได้เลย
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+while not LocalPlayer do
+	Players:GetPropertyChangedSignal("LocalPlayer"):Wait()
+	LocalPlayer = Players.LocalPlayer
+end
+
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui", 15)
+if not PlayerGui then return end
+
+-- ลบ UI เก่าหากรันซ้ำ
+local oldGui = PlayerGui:FindFirstChild("CustomScript_4Func_UI")
+if oldGui then oldGui:Destroy() end
+
+-- ตั้งค่าสถานะเริ่มต้น
+local State = {
+	FovEnabled = false,
+	FovRadius = 120,
+	SpeedEnabled = false,
+	SpeedValue = 32,
+	LockHead = false,
+	Whitelist = {}, -- เก็บ UserId ของผู้เล่นที่ไม่ต้องการล็อค
+	Minimized = false,
+	UiVisible = true
+}
+
+-- ==================== สร้าง UI ====================
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CustomScript_4Func_UI"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
+
+-- 1. วงกลมกลางจอ (FOV Circle)
+local FovCircle = Instance.new("Frame")
+FovCircle.Name = "FovCircle"
+FovCircle.AnchorPoint = Vector2.new(0.5, 0.5)
+FovCircle.Position = UDim2.new(0.5, 0, 0.5, 0)
+FovCircle.Size = UDim2.fromOffset(State.FovRadius * 2, State.FovRadius * 2)
+FovCircle.BackgroundTransparency = 1
+FovCircle.Visible = false
+FovCircle.Parent = ScreenGui
+Instance.new("UICorner", FovCircle).CornerRadius = UDim.new(1, 0)
+
+local FovStroke = Instance.new("UIStroke")
+FovStroke.Color = Color3.fromRGB(0, 255, 170)
+FovStroke.Thickness = 2
+FovStroke.Parent = FovCircle
+
+-- ปุ่มเปิด/ปิด UI ลอยมุมจอ
+local ToggleUiBtn = Instance.new("TextButton")
+ToggleUiBtn.Size = UDim2.fromOffset(110, 32)
+ToggleUiBtn.Position = UDim2.new(0, 15, 0.5, -16)
+ToggleUiBtn.BackgroundColor3 = Color3.fromRGB(25, 28, 38)
+ToggleUiBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleUiBtn.Font = Enum.Font.GothamBold
+ToggleUiBtn.TextSize = 12
+ToggleUiBtn.Text = "เปิด/ปิด UI"
+ToggleUiBtn.Parent = ScreenGui
+Instance.new("UICorner", ToggleUiBtn).CornerRadius = UDim.new(0, 8)
+local ToggleStroke = Instance.new("UIStroke", ToggleUiBtn)
+ToggleStroke.Color = Color3.fromRGB(0, 170, 255)
+ToggleStroke.Thickness = 1.5
+
+-- หน้าต่างหลัก
+local MainFrame = Instance.new("Frame")
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.fromOffset(330, 420)
+MainFrame.Position = UDim2.new(0.5, -165, 0.5, -210)
+MainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 30)
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
+local MainStroke = Instance.new("UIStroke", MainFrame)
+MainStroke.Color = Color3.fromRGB(0, 170, 255)
+MainStroke.Thickness = 1.5
+
+-- แถบหัวข้อ
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(30, 34, 46)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainFrame
+Instance.new("UICorner", TopBar).CornerRadius = UDim.new(0, 10)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -80, 1, 0)
+TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Text = SCRIPT_NAME
+TitleLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 15
+TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.Parent = TopBar
+
+local MinBtn = Instance.new("TextButton")
+MinBtn.Size = UDim2.fromOffset(28, 26)
+MinBtn.Position = UDim2.new(1, -64, 0.5, -13)
+MinBtn.BackgroundColor3 = Color3.fromRGB(50, 56, 74)
+MinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinBtn.Font = Enum.Font.GothamBold
+MinBtn.TextSize = 16
+MinBtn.Text = "-"
+MinBtn.Parent = TopBar
+Instance.new("UICorner", MinBtn).CornerRadius = UDim.new(0, 6)
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.fromOffset(28, 26)
+CloseBtn.Position = UDim2.new(1, -32, 0.5, -13)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 50, 60)
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.Font = Enum.Font.GothamBold
+CloseBtn.TextSize = 14
+CloseBtn.Text = "X"
+CloseBtn.Parent = TopBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
+
+-- พื้นที่เนื้อหาหลัก
+local Container = Instance.new("ScrollingFrame")
+Container.Size = UDim2.new(1, -16, 1, -46)
+Container.Position = UDim2.new(0, 8, 0, 42)
+Container.BackgroundTransparency = 1
+Container.ScrollBarThickness = 4
+Container.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Container.CanvasSize = UDim2.new(0, 0, 0, 0)
+Container.Parent = MainFrame
+
+local UIList = Instance.new("UIListLayout")
+UIList.Padding = UDim.new(0, 7)
+UIList.SortOrder = Enum.SortOrder.LayoutOrder
+UIList.Parent = Container
+
+-- ระบบลากหน้าต่าง
+local function makeDraggable(dragHandle, targetFrame)
+	local dragging, dragInput, dragStart, startPos
+	dragHandle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = targetFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then dragging = false end
+			end)
+		end
+	end)
+	dragHandle.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if input == dragInput and dragging then
+			local delta = input.Position - dragStart
+			targetFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+		end
+	end)
+end
+
+makeDraggable(TopBar, MainFrame)
+makeDraggable(ToggleUiBtn, ToggleUiBtn)
+
+-- ตัวช่วยสร้างปุ่มเปิด/ปิด และช่องกรอกตัวเลข
+local function createToggle(text, order, callback)
+	local btn = Instance.new("TextButton")
+	btn.LayoutOrder = order
+	btn.Size = UDim2.new(1, -6, 0, 34)
+	btn.BackgroundColor3 = Color3.fromRGB(35, 40, 55)
+	btn.TextColor3 = Color3.fromRGB(235, 240, 255)
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 13
+	btn.Text = text .. ": ปิด"
+	btn.Parent = Container
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
+
+	local active = false
+	btn.MouseButton1Click:Connect(function()
+		active = not active
+		btn.Text = text .. (active and ": เปิด" or ": ปิด")
+		btn.BackgroundColor3 = active and Color3.fromRGB(0, 130, 95) or Color3.fromRGB(35, 40, 55)
+		callback(active)
+	end)
+end
+
+local function createNumberInput(labelText, defaultVal, order, onChanged)
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, -6, 0, 32)
+	row.BackgroundColor3 = Color3.fromRGB(28, 32, 44)
+	row.Parent = Container
+	Instance.new("UICorner", row).CornerRadius = UDim.new(0, 7)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0.64, -8, 1, 0)
+	lbl.Position = UDim2.new(0, 10, 0, 0)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromRGB(200, 210, 230)
+	lbl.Font = Enum.Font.Gotham
+	lbl.TextSize = 12
+	lbl.TextXAlignment = Enum.TextXAlignment.Left
+	lbl.Parent = row
+
+	local box = Instance.new("TextBox")
+	box.Size = UDim2.new(0.33, -6, 0, 24)
+	box.Position = UDim2.new(0.66, 0, 0.5, -12)
+	box.BackgroundColor3 = Color3.fromRGB(18, 20, 28)
+	box.TextColor3 = Color3.fromRGB(0, 255, 170)
+	box.Font = Enum.Font.GothamBold
+	box.TextSize = 12
+	box.Text = tostring(defaultVal)
+	box.ClearTextOnFocus = false
+	box.Parent = row
+	Instance.new("UICorner", box).CornerRadius = UDim.new(0, 5)
+
+	box.FocusLost:Connect(function()
+		local num = tonumber(box.Text)
+		if num then
+			onChanged(num)
+		else
+			box.Text = tostring(defaultVal)
+		end
+	end)
+end
+
+-- ==================== ฟังก์ชันที่ 1-3 ====================
+createToggle("1. วงกลมกลางจอ", 1, function(v)
+	State.FovEnabled = v
+	FovCircle.Visible = v
+end)
+
+createNumberInput("   ปรับขนาดวงกลม (ค่าเริ่มต้น 120)", State.FovRadius, 2, function(val)
+	State.FovRadius = math.clamp(val, 20, 450)
+	FovCircle.Size = UDim2.fromOffset(State.FovRadius * 2, State.FovRadius * 2)
+end)
+
+createToggle("2. วิ่งไว", 3, function(v)
+	State.SpeedEnabled = v
+end)
+
+createNumberInput("   ปรับความเร็ววิ่ง (ค่าเริ่มต้น 32)", State.SpeedValue, 4, function(val)
+	State.SpeedValue = math.clamp(val, 16, 250)
+end)
+
+createToggle("3. ล็อคหัว (เป้าหมายในวงกลม)", 5, function(v)
+	State.LockHead = v
+end)
+
+-- ==================== ฟังก์ชันที่ 4: ปรับได้ว่าจะไม่ล็อคใคร ====================
+local WhitelistHeader = Instance.new("TextLabel")
+WhitelistHeader.LayoutOrder = 6
+WhitelistHeader.Size = UDim2.new(1, -6, 0, 24)
+WhitelistHeader.BackgroundTransparency = 1
+WhitelistHeader.Text = "4. เลือกรายชื่อคนที่ไม่ต้องการล็อค (กดเพื่อสลับ):"
+WhitelistHeader.TextColor3 = Color3.fromRGB(255, 210, 90)
+WhitelistHeader.Font = Enum.Font.GothamBold
+WhitelistHeader.TextSize = 12
+WhitelistHeader.TextXAlignment = Enum.TextXAlignment.Left
+WhitelistHeader.Parent = Container
+
+local PlayerListFrame = Instance.new("Frame")
+PlayerListFrame.LayoutOrder = 7
+PlayerListFrame.Size = UDim2.new(1, -6, 0, 0)
+PlayerListFrame.AutomaticSize = Enum.AutomaticSize.Y
+PlayerListFrame.BackgroundColor3 = Color3.fromRGB(26, 29, 40)
+PlayerListFrame.Parent = Container
+Instance.new("UICorner", PlayerListFrame).CornerRadius = UDim.new(0, 7)
+
+local PlayerListLayout = Instance.new("UIListLayout")
+PlayerListLayout.Padding = UDim.new(0, 4)
+PlayerListLayout.Parent = PlayerListFrame
+
+local PlayerListPadding = Instance.new("UIPadding")
+PlayerListPadding.PaddingTop = UDim.new(0, 6)
+PlayerListPadding.PaddingBottom = UDim.new(0, 6)
+PlayerListPadding.PaddingLeft = UDim.new(0, 6)
+PlayerListPadding.PaddingRight = UDim.new(0, 6)
+PlayerListPadding.Parent = PlayerListFrame
+
+local function refreshPlayerList()
+	for _, child in ipairs(PlayerListFrame:GetChildren()) do
+		if child:IsA("TextButton") then
+			child:Destroy()
+		end
+	end
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local pBtn = Instance.new("TextButton")
+			pBtn.Size = UDim2.new(1, 0, 0, 28)
+			pBtn.Font = Enum.Font.GothamSemibold
+			pBtn.TextSize = 12
+			pBtn.TextXAlignment = Enum.TextXAlignment.Left
+			pBtn.Parent = PlayerListFrame
+			Instance.new("UICorner", pBtn).CornerRadius = UDim.new(0, 5)
+
+			local function updateBtnVisual()
+				local isIgnored = State.Whitelist[plr.UserId] == true
+				pBtn.Text = string.format("  %s (@%s) [%s]", plr.DisplayName, plr.Name, isIgnored and "ไม่ล็อค" or "ล็อคปกติ")
+				pBtn.BackgroundColor3 = isIgnored and Color3.fromRGB(160, 95, 25) or Color3.fromRGB(38, 43, 58)
+				pBtn.TextColor3 = isIgnored and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 210, 230)
+			end
+
+			updateBtnVisual()
+			pBtn.MouseButton1Click:Connect(function()
+				State.Whitelist[plr.UserId] = not State.Whitelist[plr.UserId]
+				updateBtnVisual()
+			end)
+		end
+	end
+end
+
+refreshPlayerList()
+Players.PlayerAdded:Connect(refreshPlayerList)
+Players.PlayerRemoving:Connect(function(plr)
+	State.Whitelist[plr.UserId] = nil
+	refreshPlayerList()
+end
